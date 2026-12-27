@@ -17,6 +17,7 @@ public final class MainActivity extends Activity {
     private static final int BG = 0xff111416, PANEL = 0xff1c2124, LINE = 0xff353d41;
     private static final int INK = 0xfff3f6f3, MUTED = 0xffaab6b9, MINT = 0xff9af2cb;
     private final Map<String, ResolveInfo> apps = new TreeMap<>();
+    private SearchEngine.Index index;
     private SharedPreferences prefs;
     private String program, query = "", prompt = "";
     private LinearLayout results;
@@ -80,10 +81,6 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private List<String> rank(String text, String rules) {
-        return SearchEngine.rank(new ArrayList<>(apps.keySet()), text, rules);
-    }
-
     private void open(ResolveInfo info) {
         ActivityInfo a = info.activityInfo;
         try {
@@ -98,12 +95,13 @@ public final class MainActivity extends Activity {
     private void home() {
         generation++;
         reviewing = false;
+        index = new SearchEngine.Index(new ArrayList<>(apps.keySet()), program);
         LinearLayout page = page();
         search = field("Search apps", "Search apps", false);
         search.setText(query);
         add(page, search, 20);
         search.setOnEditorActionListener((v, id, event) -> {
-            List<String> matches = rank(query, program);
+            List<String> matches = index.rank(query);
             if (!matches.isEmpty()) open(apps.get(matches.get(0)));
             return true;
         });
@@ -181,7 +179,7 @@ public final class MainActivity extends Activity {
     }
 
     private void renderResults() {
-        List<String> matches = rank(query, program);
+        List<String> matches = index.rank(query);
         results.removeAllViews();
         add(results, label((query.isEmpty() ? "ALL APPS" : "RESULTS") + "  /  " + matches.size(), MUTED), 0);
         if (matches.isEmpty()) {
@@ -219,7 +217,7 @@ public final class MainActivity extends Activity {
     }
 
     private void example() {
-        List<String> all = rank("", program);
+        List<String> all = index.rank("");
         if (all.size() < 2) {
             message("Install at least two launchable apps to compare rankings.");
             return;
@@ -271,9 +269,10 @@ public final class MainActivity extends Activity {
         add(page, label(candidate.query.isEmpty() ? "ALL APPS" : "SEARCH   “" + candidate.query + "”", MUTED), 24);
         LinearLayout compare = row();
         compare.setGravity(Gravity.TOP);
-        stretch(compare, comparison("Before", rank(candidate.query, program), MUTED));
+        stretch(compare, comparison("Before", index.rank(candidate.query), MUTED));
         compare.addView(new Space(this), dp(8), 1);
-        stretch(compare, comparison("After", rank(candidate.query, candidate.program), MINT));
+        SearchEngine.Index after = new SearchEngine.Index(new ArrayList<>(apps.keySet()), candidate.program);
+        stretch(compare, comparison("After", after.rank(candidate.query), MINT));
         add(page, compare, 10);
         add(page, text(candidate.evidence, 15, MINT), 18);
         add(page, text("Only Nodroid search will change. Undo restores the previous ranking.", 14, MUTED), 12);

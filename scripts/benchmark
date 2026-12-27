@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# No arguments uses the host JVM. With a serial, run the same code on Android's ART.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if (( $# > 1 )); then echo 'Usage: scripts/benchmark [adb-serial]' >&2; exit 2; fi
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+main=org.nodroid.search.Benchmark
+mkdir "$work/classes"
+javac --release 8 -Xlint:-options -encoding UTF-8 -d "$work/classes" \
+  app/src/main/java/org/nodroid/search/SearchEngine.java \
+  app/src/test/java/org/nodroid/search/Benchmark.java
+if (( $# == 0 )); then
+  java -cp "$work/classes" "$main"
+  exit
+fi
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+tools=${BUILD_TOOLS:-$sdk/build-tools/35.0.0}
+platform=${ANDROID_JAR:-$sdk/platforms/android-35/android.jar}
+jar cf "$work/classes.jar" -C "$work/classes" .
+"$tools/d8" --min-api 26 --lib "$platform" --output "$work/benchmark.jar" "$work/classes.jar"
+# The shell owns a fresh directory. No package installation or root privileges needed.
+adb -s "$1" shell -T '
+  set -e
+  work=$(mktemp -d /data/local/tmp/nodroid.XXXXXXXX)
+  trap '\''rm -f "$work/test.jar"; rmdir "$work"'\'' EXIT
+  cat > "$work/test.jar"
+  chmod 400 "$work/test.jar"
+  CLASSPATH="$work/test.jar" app_process /system/bin '"$main" < "$work/benchmark.jar"

@@ -122,6 +122,56 @@ public final class SearchEngine {
         });
     }
 
+    /** Immutable catalog snapshot for interactive search. Rebuild on app or preference changes. */
+    public static final class Index {
+        private final String[] labels;
+        private final String[] names;
+        private final Map<String, String> rules;
+
+        public Index(List<String> catalog, String program) {
+            TreeSet<String> sorted = sortedLabels();
+            sorted.addAll(catalog);
+            labels = sorted.toArray(new String[sorted.size()]);
+            names = new String[labels.length];
+            for (int i = 0; i < labels.length; i++) names[i] = normalize(labels[i]);
+
+            Map<String, String> parsed;
+            try {
+                parsed = decode(program);
+            } catch (IllegalArgumentException invalidProgram) {
+                parsed = new LinkedHashMap<>();
+            }
+            // Allow the global rule to take over if a scoped target has been uninstalled.
+            parsed.values().retainAll(sorted);
+            rules = parsed;
+        }
+
+        public List<String> rank(String query) {
+            String key = normalize(query);
+            List<String> results;
+            if (key.isEmpty()) {
+                results = new ArrayList<>(Arrays.asList(labels));
+            } else {
+                results = new ArrayList<>();
+                List<String> other = null;
+                // Stable partition of already sorted labels, with one substring search per app.
+                for (int i = 0; i < labels.length; i++) {
+                    int offset = names[i].indexOf(key);
+                    if (offset == 0) results.add(labels[i]);
+                    else if (offset > 0) {
+                        if (other == null) other = new ArrayList<>();
+                        other.add(labels[i]);
+                    }
+                }
+                if (other != null) results.addAll(other);
+            }
+            String preferred = rules.get(key);
+            if (preferred == null) preferred = rules.get("");
+            if (preferred != null && results.remove(preferred)) results.add(0, preferred);
+            return results;
+        }
+    }
+
     /** Creates a candidate in memory. Only the owner can choose to persist it. */
     public static Proposal propose(List<String> labels, String request, String currentProgram) {
         if (!valid(request)) throw new IllegalArgumentException("Use one short, single-line request.");

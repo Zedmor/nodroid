@@ -1,9 +1,11 @@
 package org.nodroid.search;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 import static org.nodroid.search.SearchEngine.propose;
 import static org.nodroid.search.SearchEngine.rank;
 
@@ -55,7 +57,42 @@ public final class EngineTest {
             rules = propose(one, "Prefer " + name + " for " + name.substring(0, i), rules).program;
         }
         reject("Put Maps first", rules);
+        String fallback = propose(APPS, "Put Maps first", replacement).program;
+        checkIndex(Arrays.asList("", p.program, global.program, replacement, fallback,
+                replacement.replace("/1", "/2"), replacement + "\nbad", null, rules));
         System.out.println("EngineTest passed (" + checks + " checks)");
+    }
+
+    private static void checkIndex(List<String> programs) {
+        Random random = new Random(24571L);
+        List<String> words = Arrays.asList("Maps", "MAPS", "maps", "Í", "İstanbul", "I",
+                "ß", "Σ", "ΟΣ", "カメラ", "地图", "📷", "Café", "Cafe\u0301", "جهات", "  ");
+        for (int sample = 0; sample < 32; sample++) {
+            List<String> labels = new ArrayList<>();
+            List<String> queries = new ArrayList<>(Arrays.asList(
+                    "", "   ", "M", " ma ", " FIre", "goOgle   MA", "📷", "カ", "zz", "a"));
+            if (sample > 0) {
+                labels.addAll(APPS);
+                labels.addAll(words);
+                if (sample % 2 == 0) labels.remove("Google Maps");
+                for (int i = 0; i < sample; i++) {
+                    String first = words.get(random.nextInt(words.size()));
+                    String second = words.get(random.nextInt(words.size()));
+                    labels.add(first + "  " + second);
+                    if (i % 4 == 0) queries.add(second);
+                }
+                Collections.shuffle(labels, random);
+            }
+            for (String program : programs) {
+                List<String> input = new ArrayList<>(labels);
+                SearchEngine.Index index = new SearchEngine.Index(input, program);
+                input.clear(); // The index owns its snapshot.
+                index.rank("").clear(); // Callers may change results without affecting later queries.
+                for (String query : queries) {
+                    equal(index.rank(query), rank(labels, query, program));
+                }
+            }
+        }
     }
 
     private static void equal(Object actual, Object expected) {

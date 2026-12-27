@@ -1,0 +1,23 @@
+name: Search
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify reference and indexed search
+        run: scripts/test
+      - name: Measure paired synthetic queries on the runner
+        run: |
+          scripts/benchmark > timing.json
+          echo 'Host JVM ranking times in nanoseconds, excluding index construction' >> "$GITHUB_STEP_SUMMARY"
+          cat timing.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Prepare Android SDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
+      - name: Build and verify the test APK
+        run: scripts/build
