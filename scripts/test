@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+javac --release 8 -Xlint:-options -encoding UTF-8 -d "$out" \
+  app/src/main/java/org/nodroid/search/SearchEngine.java \
+  app/src/test/java/org/nodroid/search/EngineTest.java
+java -ea -cp "$out" org.nodroid.search.EngineTest
